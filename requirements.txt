@@ -1,0 +1,7 @@
+uagents==0.25.5
+python-dotenv
+httpx
+apscheduler
+rapidfuzz
+fastapi
+uvicorn[standard]

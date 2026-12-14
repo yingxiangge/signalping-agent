@@ -1,0 +1,85 @@
+"""APScheduler-based background intelligence collector.
+
+Runs every 20 minutes, pre-fills the SQLite pool for the 5 hot keywords.
+Failures are logged at WARNING level and never crash the main process.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import timezone, datetime
+
+from apscheduler.schedulers.background import BackgroundScheduler
+
+from .db import get_db, init_db, signal_id, upsert_signal
+from .dedup import canonical_url, dedup_items, registered_domain
+from ..collectors import collect_github, collect_rss, collect_nvd
+
+logger = logging.getLogger("signalping.scheduler")
+
+HOT_KEYWORDS = ["Uniswap", "Binance", "OpenAI", "Ethereum", "Solana"]
+COLLECT_INTERVAL_MINUTES = 20
+
+
+def _collect_and_store(keyword: str) -> None:
+    items: list[dict] = []
+    for fn in (collect_github, collect_rss, collect_nvd):
+        try:
+            items.extend(fn(keyword))
+        except Exception as e:
+            logger.warning("collector %s failed for %r: %s", fn.__name__, keyword, e)
+
+    if not items:
+        return
+
+    deduped, removed = dedup_items(items)
+    logger.info("keyword=%r raw=%d dedup_removed=%d inserting=%d", keyword, len(items), removed, len(deduped))
+
+    inserted = 0
+    with get_db() as conn:
+        for item in deduped:
+            if not item.get("url"):
+                continue
+            row = {
+                "id": signal_id(canonical_url(item["url"])),
+                "keyword": keyword.lower(),
+                "title": item.get("title", "")[:400],
+                "url": item["url"][:800],
+                "domain": item.get("domain") or registered_domain(item["url"]),
+                "source_tier": item.get("source_tier", 3),
+                "published_at": item.get("published_at", datetime.now(timezone.utc).isoformat()),
+                "collected_at": item.get("collected_at", datetime.now(timezone.utc).isoformat()),
+                "raw_text": (item.get("raw_text") or "")[:1000],
+                "signal_type": item.get("signal_type", "general"),
+            }
+            if upsert_signal(conn, row):
+                inserted += 1
+        conn.commit()
+    logger.info("keyword=%r inserted=%d", keyword, inserted)
+
+
+def run_collection_cycle() -> None:
+    """Collect all hot keywords in one cycle."""
+    logger.info("collection cycle started")
+    for kw in HOT_KEYWORDS:
+        try:
+            _collect_and_store(kw)
+        except Exception as e:
+            logger.warning("unexpected error collecting %r: %s", kw, e)
+    logger.info("collection cycle done")
+
+
+def start_scheduler() -> BackgroundScheduler:
+    init_db()
+    scheduler = BackgroundScheduler(timezone="UTC")
+    scheduler.add_job(
+        run_collection_cycle,
+        "interval",
+        minutes=COLLECT_INTERVAL_MINUTES,
+        id="collect_all",
+        replace_existing=True,
+    )
+    # Fire immediately on startup too
+    scheduler.add_job(run_collection_cycle, "date", id="collect_startup", replace_existing=True)
+    scheduler.start()
+    logger.info("scheduler started, interval=%dm", COLLECT_INTERVAL_MINUTES)
+    return scheduler
