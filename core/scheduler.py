@@ -10,9 +10,9 @@ from datetime import timezone, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from .db import get_db, init_db, signal_id, upsert_signal
-from .dedup import canonical_url, dedup_items, registered_domain
-from ..collectors import collect_github, collect_rss, collect_nvd
+from core.db import get_db, init_db, signal_id, upsert_signal
+from core.dedup import canonical_url, dedup_items, registered_domain
+from collectors import collect_github, collect_rss, collect_nvd
 
 logger = logging.getLogger("signalping.scheduler")
 
