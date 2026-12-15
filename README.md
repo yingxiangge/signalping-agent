@@ -20,9 +20,12 @@ agent1qvvjvp67jkvmrd84j93ygnqxvcmqllg5ull2rh62mcmf0w4uxf0t6r32cnt
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # fill in AGENT_SEED and ASI1_API_KEY
-python agent.py                 # uAgent on ASI:One (also starts the background scheduler)
-uvicorn api:app --port 8080     # FastAPI: /query, /b/{id}, /stats, /health
+python agent.py                 # uAgent on ASI:One + background scheduler + FastAPI sidecar (:8002)
+uvicorn api:app --port 8080     # optional: run FastAPI standalone on another port
 ```
+
+The FastAPI sidecar started by `agent.py` listens on `SIGNALPING_API_HOST`:`SIGNALPING_API_PORT`
+(default `0.0.0.0:8002`); set `SIGNALPING_API_PORT=0` to disable it.
 
 Tests: `pip install -r requirements-dev.txt && pytest`
 
@@ -59,3 +62,4 @@ To ensure full transparency and compliance with Merry Shipmas rules (Dec 12–19
 | Day 1 (2026-12-13) | Starting Point | uAgent + Mailbox + ACP 0.3.0 — ping/pong verified 3/3 on ASI:One |
 | Day 2 (2026-12-14) | v0.2 | SQLite WAL pool, 3-source collectors (GitHub/RSS/NVD), dedup + corroboration engine; VPS cold-start ingest 20 Ethereum signals |
 | Day 3 (2026-12-15) | v0.3 | FastAPI `/query` `/b/{id}` `/stats`; 3-dimension Signal Quality Score; real chat briefs + follow-up filtering; scheduler wired into API & agent startup; `corroboration_count` persisted (with legacy DB migration); RSS signal-type & per-feed cap fixes; 62 pytest tests |
+| Day 3 (2026-12-15) | v0.3.1 | FastAPI sidecar started from `agent.py` (port 8002, `SIGNALPING_API_PORT` to override/disable) so `/health` `/stats` `/query` are served alongside the uAgent; sidecar regression test (63 pytest tests) |

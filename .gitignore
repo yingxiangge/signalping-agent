@@ -1,8 +1,10 @@
+*.db
+*.pyc
+*.sqlite
+.config/
 .env
+.pytest_cache/
 .venv/
 __pycache__/
-.pytest_cache/
-*.pyc
-*.db
-*.sqlite
 data/*.db
+wb_push.sh
