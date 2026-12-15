@@ -19,17 +19,17 @@ logger = logging.getLogger("signalping.collector.rss")
 
 FEEDS: list[dict] = [
     # Tier-1 official
-    {"url": "https://blog.ethereum.org/feed.xml", "tier": 1, "keywords": ["ethereum", "eth"]},
-    {"url": "https://solana.com/news/rss", "tier": 1, "keywords": ["solana", "sol"]},
+    {"url": "https://blog.ethereum.org/feed.xml", "tier": 1, "keywords": ["ethereum", "eth"], "signal_type": "ecosystem"},
+    {"url": "https://solana.com/news/rss", "tier": 1, "keywords": ["solana", "sol"], "signal_type": "ecosystem"},
     # Tier-2 security
-    {"url": "https://feeds.feedburner.com/TheHackersNews", "tier": 2, "keywords": []},
-    {"url": "https://www.darkreading.com/rss.xml", "tier": 2, "keywords": []},
+    {"url": "https://feeds.feedburner.com/TheHackersNews", "tier": 2, "keywords": [], "signal_type": "security"},
+    {"url": "https://www.darkreading.com/rss.xml", "tier": 2, "keywords": [], "signal_type": "security"},
     # Tier-2 ecosystem tech
-    {"url": "https://openai.com/news/rss", "tier": 2, "keywords": ["openai"]},
-    {"url": "https://binance.com/en/rss/news", "tier": 2, "keywords": ["binance"]},
+    {"url": "https://openai.com/news/rss", "tier": 2, "keywords": ["openai"], "signal_type": "ecosystem"},
+    {"url": "https://binance.com/en/rss/news", "tier": 2, "keywords": ["binance"], "signal_type": "ecosystem"},
     # Tier-3 aggregators
-    {"url": "https://hnrss.org/frontpage", "tier": 3, "keywords": []},
-    {"url": "https://cointelegraph.com/rss", "tier": 3, "keywords": []},
+    {"url": "https://hnrss.org/frontpage", "tier": 3, "keywords": [], "signal_type": "general"},
+    {"url": "https://cointelegraph.com/rss", "tier": 3, "keywords": [], "signal_type": "general"},
 ]
 
 NS = {
@@ -78,7 +78,9 @@ def _parse_feed_xml(xml_bytes: bytes, feed_meta: dict, keyword: str) -> list[dic
             summary = _strip_html(entry.findtext("{http://www.w3.org/2005/Atom}summary") or "")
             _maybe_add(items, title, link, summary, published, feed_meta, kw, keyword)
     else:
-        for item in root.iter("item"):
+        # Feeds are newest-first; cap like the Atom branch so one huge feed
+        # (e.g. blog.ethereum.org) cannot flood the pool with years of posts.
+        for item in list(root.iter("item"))[:10]:
             title = (item.findtext("title") or "").strip()
             link = (item.findtext("link") or "").strip()
             pubdate = item.findtext("pubDate")
@@ -116,7 +118,7 @@ def _maybe_add(
         "published_at": _parse_date(pubdate),
         "collected_at": utcnow_iso(),
         "raw_text": summary[:500],
-        "signal_type": "security" if feed_meta["tier"] == 2 and "security" in feed_meta["url"] else "general",
+        "signal_type": feed_meta.get("signal_type", "general"),
     })
 
 

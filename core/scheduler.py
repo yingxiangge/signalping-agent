@@ -20,7 +20,8 @@ HOT_KEYWORDS = ["Uniswap", "Binance", "OpenAI", "Ethereum", "Solana"]
 COLLECT_INTERVAL_MINUTES = 20
 
 
-def _collect_and_store(keyword: str) -> None:
+def collect_keyword(keyword: str) -> None:
+    """Collect from all sources for one keyword, dedup, and persist to the pool."""
     items: list[dict] = []
     for fn in (collect_github, collect_rss, collect_nvd):
         try:
@@ -50,6 +51,7 @@ def _collect_and_store(keyword: str) -> None:
                 "collected_at": item.get("collected_at", datetime.now(timezone.utc).isoformat()),
                 "raw_text": (item.get("raw_text") or "")[:1000],
                 "signal_type": item.get("signal_type", "general"),
+                "corroboration_count": int(item.get("corroboration_count", 1) or 1),
             }
             if upsert_signal(conn, row):
                 inserted += 1
@@ -62,13 +64,20 @@ def run_collection_cycle() -> None:
     logger.info("collection cycle started")
     for kw in HOT_KEYWORDS:
         try:
-            _collect_and_store(kw)
+            collect_keyword(kw)
         except Exception as e:
             logger.warning("unexpected error collecting %r: %s", kw, e)
     logger.info("collection cycle done")
 
 
+_scheduler: BackgroundScheduler | None = None
+
+
 def start_scheduler() -> BackgroundScheduler:
+    """Start the background scheduler once per process (idempotent)."""
+    global _scheduler
+    if _scheduler is not None and _scheduler.running:
+        return _scheduler
     init_db()
     scheduler = BackgroundScheduler(timezone="UTC")
     scheduler.add_job(
@@ -81,5 +90,15 @@ def start_scheduler() -> BackgroundScheduler:
     # Fire immediately on startup too
     scheduler.add_job(run_collection_cycle, "date", id="collect_startup", replace_existing=True)
     scheduler.start()
+    _scheduler = scheduler
     logger.info("scheduler started, interval=%dm", COLLECT_INTERVAL_MINUTES)
     return scheduler
+
+
+def stop_scheduler() -> None:
+    """Shut down the scheduler if it is running."""
+    global _scheduler
+    if _scheduler is not None and _scheduler.running:
+        _scheduler.shutdown(wait=False)
+        logger.info("scheduler stopped")
+    _scheduler = None

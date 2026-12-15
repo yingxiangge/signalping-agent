@@ -18,20 +18,24 @@ agent1qvvjvp67jkvmrd84j93ygnqxvcmqllg5ull2rh62mcmf0w4uxf0t6r32cnt
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install "uagents==0.25.5" python-dotenv
+pip install -r requirements.txt
 cp .env.example .env   # fill in AGENT_SEED and ASI1_API_KEY
-python agent.py
+python agent.py                 # uAgent on ASI:One (also starts the background scheduler)
+uvicorn api:app --port 8080     # FastAPI: /query, /b/{id}, /stats, /health
 ```
+
+Tests: `pip install -r requirements-dev.txt && pytest`
 
 Requires Python 3.10–3.13.
 
 ## Architecture
 
 - **Fetch.ai uAgents** (`0.25.5`) + Mailbox + Agent Chat Protocol `0.3.0`
-- **FastAPI** backend (Day 2+)
-- **SQLite WAL** intelligence cache with APScheduler background collectors (Day 2+)
-- **3-dimension Signal Quality Score**: Source Quality · Independent Corroboration · Timeliness (Day 3+)
-- Public no-login landing page + `/b/{id}` detail pages + `/stats` (Day 3+)
+- **FastAPI** backend: `/query` (scored brief JSON), `/b/{id}` (public HTML detail page), `/stats` (anonymized aggregates), `/health`
+- **SQLite WAL** intelligence pool + APScheduler background collectors (20-min cycle, 5 hot keywords, on-demand cold-query fallback)
+- **3-dimension Signal Quality Score**: Source Quality (40%) · Independent Corroboration (35%) · Timeliness (25%)
+- **In-session follow-up filtering**: `security` · `official` · `latest` · `more`
+- Public no-login landing page (Day 4+)
 
 ## Prior Art & Code Reuse Disclosure
 
@@ -53,3 +57,5 @@ To ensure full transparency and compliance with Merry Shipmas rules (Dec 12–19
 | Day | Version | Key Changes |
 |-----|---------|-------------|
 | Day 1 (2026-12-13) | Starting Point | uAgent + Mailbox + ACP 0.3.0 — ping/pong verified 3/3 on ASI:One |
+| Day 2 (2026-12-14) | v0.2 | SQLite WAL pool, 3-source collectors (GitHub/RSS/NVD), dedup + corroboration engine; VPS cold-start ingest 20 Ethereum signals |
+| Day 3 (2026-12-15) | v0.3 | FastAPI `/query` `/b/{id}` `/stats`; 3-dimension Signal Quality Score; real chat briefs + follow-up filtering; scheduler wired into API & agent startup; `corroboration_count` persisted (with legacy DB migration); RSS signal-type & per-feed cap fixes; 62 pytest tests |
