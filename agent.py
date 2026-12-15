@@ -1,5 +1,6 @@
 import asyncio
 import os
+import threading
 
 from dotenv import load_dotenv
 from uagents import Agent, Context, Protocol
@@ -13,6 +14,33 @@ from uagents_core.contrib.protocols.chat import (
 
 from core.chat import ChatService
 from core.scheduler import start_scheduler, stop_scheduler
+
+# HTTP API surface (FastAPI) runs in a sidecar thread on its own port so the
+# uAgents server (port 8001) stays untouched. Override with SIGNALPING_API_PORT
+# / SIGNALPING_API_HOST; set SIGNALPING_API_PORT=0 to disable the sidecar.
+API_HOST = os.environ.get("SIGNALPING_API_HOST", "0.0.0.0")
+API_PORT = int(os.environ.get("SIGNALPING_API_PORT", "8002"))
+_api_thread: threading.Thread | None = None
+
+
+def start_api_sidecar() -> threading.Thread | None:
+    """Start the FastAPI app in a daemon thread; None when disabled."""
+    global _api_thread
+    if _api_thread is not None and _api_thread.is_alive():
+        return _api_thread
+    if API_PORT == 0:
+        return None
+    import uvicorn
+
+    from api import app as fastapi_app
+
+    def _run() -> None:
+        uvicorn.run(fastapi_app, host=API_HOST, port=API_PORT, log_level="warning")
+
+    _api_thread = threading.Thread(target=_run, name="signalping-api", daemon=True)
+    _api_thread.start()
+    return _api_thread
+
 
 load_dotenv()
 seed = os.environ["AGENT_SEED"]
@@ -65,4 +93,5 @@ async def handle_ack(ctx: Context, sender: str, msg: ChatAcknowledgement):
 agent.include(protocol, publish_manifest=True)
 
 if __name__ == "__main__":
+    start_api_sidecar()
     agent.run()

@@ -127,6 +127,47 @@ def test_detail_page_404(client):
     assert c.get("/b/nonexistent-id").status_code == 404
 
 
+def test_agent_sidecar_serves_health(monkeypatch):
+    """Regression: agent.py must actually run the FastAPI app, not just define it.
+
+    Spins the real sidecar on a scratch port and hits it over HTTP.
+    """
+    import asyncio
+    import json
+    import time
+    import urllib.request
+
+    _loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(_loop)
+    monkeypatch.setenv("AGENT_SEED", "test-seed-for-sidecar")
+    # Import here so env is set before module-level Agent() construction.
+    import importlib
+
+    import agent as agent_mod
+
+    importlib.reload(agent_mod)
+    monkeypatch.setattr(agent_mod, "API_PORT", 18099)
+    monkeypatch.setattr(agent_mod, "API_HOST", "127.0.0.1")
+    agent_mod._api_thread = None
+    thread = agent_mod.start_api_sidecar()
+    assert thread is not None and thread.is_alive()
+    # idempotent: a second call returns the same thread
+    assert agent_mod.start_api_sidecar() is thread
+    deadline = time.time() + 10
+    body = None
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(
+                "http://127.0.0.1:18099/health", timeout=3
+            ) as resp:
+                body = json.loads(resp.read().decode())
+                assert resp.status == 200
+                break
+        except Exception:
+            time.sleep(0.3)
+    assert body == {"status": "ok"}, body
+
+
 def test_stats_endpoint(client, add_signal):
     add_signal(keyword="ethereum", source_tier=1, signal_type="ecosystem")
     add_signal(keyword="solana", source_tier=2, signal_type="security")
