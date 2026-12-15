@@ -21,6 +21,10 @@ def test_agent_module_wires_scheduler_and_ping(tmp_path):
     }
     script = r"""
 import asyncio, logging, types
+# Python 3.15: get_event_loop() no longer auto-creates a loop in the main
+# thread; uAgents grabs one at Agent() construction, so set one up first.
+_loop = asyncio.new_event_loop()
+asyncio.set_event_loop(_loop)
 import agent as agent_mod
 from uagents_core.contrib.protocols.chat import ChatMessage
 
@@ -34,8 +38,10 @@ calls = []
 agent_mod.start_scheduler = lambda: calls.append("start")
 agent_mod.stop_scheduler = lambda: calls.append("stop")
 ctx = types.SimpleNamespace(logger=logging.getLogger("t"))
-asyncio.run(agent_mod.on_startup(ctx))
-asyncio.run(agent_mod.on_shutdown(ctx))
+async def _drive():
+    await agent_mod.on_startup(ctx)
+    await agent_mod.on_shutdown(ctx)
+asyncio.run(_drive())
 assert calls == ["start", "stop"], calls
 
 from core import scheduler as sched
