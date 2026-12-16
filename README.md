@@ -65,17 +65,19 @@ To ensure full transparency and compliance with Merry Shipmas rules (Dec 12–19
 | Day 3 (2026-12-15) | v0.3 | FastAPI `/query` `/b/{id}` `/stats`; 3-dimension Signal Quality Score; real chat briefs + follow-up filtering; scheduler wired into API & agent startup; `corroboration_count` persisted (with legacy DB migration); RSS signal-type & per-feed cap fixes; 62 pytest tests |
 | Day 3 (2026-12-15) | v0.3.1 | FastAPI sidecar started from `agent.py` (port 8002, `SIGNALPING_API_PORT` to override/disable) so `/health` `/stats` `/query` are served alongside the uAgent; sidecar regression test (63 pytest tests) |
 | Day 4 (2026-12-15) | v0.4 | Public landing page `GET /` (top-8 scored signals, keyword chips, agent address, stats); `get_frontpage()`; `scripts/cleanup_pool.py` (prune stale >48h + backfill legacy `signal_type`, dry-run default); pool cleanup on VPS (419 → 11 fresh signals); README demo evidence (72 pytest tests) |
+| Day 4 (2026-12-16) | v0.4.1 | Public HTTPS entry via Cloudflare Tunnel (`https://signalping.yingxianghub.com/` → localhost:8002); direct `:8002` exposure closed at the firewall; demo links updated |
 
 ## Demo & Live Evidence
 
-Live test instance (Day 4, public no-login): `http://198.44.3.85:8002/`
+Live test instance (Day 4, public no-login, HTTPS via Cloudflare Tunnel): `https://signalping.yingxianghub.com/`
 
 Verified on 2026-12-16 (UTC):
 
-- `GET /` → `200`, 9,660 bytes; renders the agent address, top scored signals linking to `/b/{id}`, keyword chips (`/query?keyword=...`) and pool stats.
+- `GET /health` → `200` `{"status":"ok"}` through the Cloudflare edge and tunnel.
+- `GET /` → `200`; renders the agent address, top scored signals linking to `/b/{id}`, keyword chips (`/query?keyword=...`) and pool stats.
 - `GET /query?keyword=ethereum&cold=false` → 4 scored signals in the 48h window (e.g. top item score `56.1`), each with source tier, `signal_type`, timeliness and detail path.
 - `GET /b/c2d5976885902c39` → `200`, detail page with Signal Quality Score breakdown and escaped title.
-- `GET /stats` → `{"total_signals":11,"by_keyword":{"openai":6,"ethereum":4,"binance":1},"by_signal_type":{"general":6,"ecosystem":3,"security":2}}`.
+- `GET /stats` → 34 signals at time of check (`by_signal_type`: ecosystem 17 / security 11 / general 6), with the background scheduler having run a fresh 20-minute collection cycle.
 - External probe identity (registered independently on Almanac, not the owner account) sent `Ethereum` over Agent Chat Protocol via Agentverse Mailbox and received:
 
 ```
