@@ -149,6 +149,34 @@ def test_format_brief_text():
     assert "<1h ago" in text
 
 
+def test_get_frontpage_ranks_across_keywords_and_reports_counts(add_signal):
+    add_signal(keyword="ethereum", title="Eth strong", source_tier=1, corroboration_count=3,
+               published_at=NOW.isoformat())
+    add_signal(keyword="solana", title="Sol strong", source_tier=2, corroboration_count=2,
+               published_at=(NOW - timedelta(hours=2)).isoformat())
+    add_signal(keyword="ethereum", title="Eth weak", source_tier=3, corroboration_count=1,
+               published_at=(NOW - timedelta(hours=30)).isoformat())
+    add_signal(keyword="ethereum", title="Eth stale", source_tier=1, corroboration_count=3,
+               published_at=(NOW - timedelta(hours=60)).isoformat())
+
+    front = query_module.get_frontpage(limit=2, now=NOW)
+    assert [s["title"] for s in front["signals"]] == ["Eth strong", "Sol strong"]
+    assert front["count"] == 2
+    assert front["total_in_window"] == 3
+    assert front["total_signals"] == 4
+    assert front["keywords"] == {"ethereum": 3, "solana": 1}
+    assert front["window_hours"] == 48
+    assert front["latest_collected_at"]
+
+
+def test_get_frontpage_empty_pool():
+    front = query_module.get_frontpage(now=NOW)
+    assert front["signals"] == []
+    assert front["count"] == 0
+    assert front["total_signals"] == 0
+    assert front["keywords"] == {}
+
+
 def test_format_brief_empty():
     text = query_module.format_brief({"keyword": "nokw", "window_hours": 48, "signals": []})
     assert "No signals found for 'nokw'" in text

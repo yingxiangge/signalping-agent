@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from core.db import get_db, init_db, query_signals
@@ -167,6 +167,47 @@ def get_stats() -> dict:
         "latest_collected_at": latest_collected,
         "latest_published_at": latest_published,
         "feedback_count": feedback_count,
+    }
+
+
+def get_frontpage(
+    *,
+    limit: int = 8,
+    max_age_hours: int = DEFAULT_MAX_AGE_HOURS,
+    now: datetime | None = None,
+) -> dict:
+    """Top scored signals across all keywords in the window (for the landing page)."""
+    init_db()
+    now = now or datetime.now(timezone.utc)
+    limit = max(1, min(int(limit), 20))
+    cutoff = (now - timedelta(hours=max_age_hours)).isoformat()
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM signals
+            WHERE datetime(published_at) >= datetime(?)
+            ORDER BY published_at DESC
+            LIMIT 300
+            """,
+            (cutoff,),
+        ).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM signals").fetchone()[0]
+        keyword_rows = conn.execute(
+            "SELECT keyword, COUNT(*) AS c FROM signals GROUP BY keyword ORDER BY c DESC, keyword ASC"
+        ).fetchall()
+        last_collected = conn.execute("SELECT MAX(collected_at) FROM signals").fetchone()[0]
+    items = [_build_item(r, now=now) for r in rows]
+    items.sort(key=lambda x: (x["score"], parse_dt(x["published_at"]).timestamp()), reverse=True)
+    top = items[:limit]
+    return {
+        "window_hours": max_age_hours,
+        "total_in_window": len(items),
+        "count": len(top),
+        "signals": top,
+        "keywords": {r["keyword"]: r["c"] for r in keyword_rows},
+        "total_signals": total,
+        "latest_collected_at": last_collected,
+        "generated_at": now.isoformat(),
     }
 
 

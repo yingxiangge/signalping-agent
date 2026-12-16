@@ -46,6 +46,34 @@ def test_health(client):
     assert r.json() == {"status": "ok"}
 
 
+def test_landing_page_renders_frontpage(client, add_signal):
+    add_signal(keyword="ethereum", title="<b>Ethereum</b> upgrade live", source_tier=1,
+               corroboration_count=3, signal_type="ecosystem")
+    add_signal(keyword="solana", title="Solana advisory", source_tier=2, signal_type="security")
+    c, _ = client
+    r = c.get("/")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    body = r.text
+    assert "SignalPing" in body
+    assert "agent1qvvjvp67jkvmrd84j93ygnqxvcmqllg5ull2rh62mcmf0w4uxf0t6r32cnt" in body
+    assert 'href="/query?keyword=ethereum"' in body
+    assert 'href="/query?keyword=solana"' in body
+    assert 'href="/b/sig0001"' in body
+    assert "&lt;b&gt;Ethereum&lt;/b&gt; upgrade live" in body
+    assert "<b>Ethereum</b>" not in body
+    assert "signals in window" in body
+    assert "source quality 40%" in body
+
+
+def test_landing_page_empty_state(client):
+    c, _ = client
+    r = c.get("/")
+    assert r.status_code == 200
+    assert "No signals in the last 48h yet" in r.text
+    assert 'href="/stats"' in r.text
+
+
 def test_query_endpoint_returns_scored_brief(client, add_signal):
     add_signal(keyword="ethereum", title="Ethereum official release", source_tier=1,
                corroboration_count=3, signal_type="ecosystem")
