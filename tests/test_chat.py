@@ -180,3 +180,38 @@ def test_detect_filters_tokens():
 def test_help_text_mentions_followups():
     assert "security" in chat_module.HELP_TEXT
     assert "official" in chat_module.HELP_TEXT
+    assert "BTC" in chat_module.HELP_TEXT
+
+
+def test_extract_keyword_aliases_and_natural_language():
+    assert extract_keyword("BTC") == "bitcoin"
+    assert extract_keyword("BTC 这周有什么风险信号") == "bitcoin"
+    assert extract_keyword("What are the risk signals for BTC this week?") == "bitcoin"
+    assert extract_keyword("eth news") == "ethereum"
+    assert extract_keyword("帮我看看 btc 最新消息") == "bitcoin"
+    assert extract_keyword("这周有什么风险信号？") is None
+    assert extract_keyword("what is going on") is None
+
+
+def test_natural_language_btc_query_returns_brief(svc, add_signal):
+    add_signal(keyword="bitcoin", title="Bitcoin miners face new risk advisory",
+               source_tier=2, signal_type="security",
+               published_at=(NOW - timedelta(hours=2)).isoformat())
+    reply = svc.handle("u1", "BTC 这周有什么风险信号")
+    assert "SignalPing · bitcoin" in reply
+    assert "Bitcoin miners face new risk advisory" in reply
+    assert reply != "pong"
+
+
+def test_natural_language_without_keyword_returns_examples(svc):
+    reply = svc.handle("u1", "这周有什么风险信号？")
+    assert reply == HELP_TEXT
+    assert "BTC" in reply and "Ethereum" in reply
+    assert reply != "pong"
+
+
+def test_ping_is_exact_not_substring(svc):
+    assert svc.handle("u1", "ping") == "pong"
+    assert svc.handle("u1", "ping?") == "pong"
+    assert svc.handle("u1", "shipping update") != "pong"
+    assert svc.handle("u1", "mapping tool") != "pong"

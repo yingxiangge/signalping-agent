@@ -226,7 +226,7 @@ def format_brief(brief: dict, *, max_items: int | None = None) -> str:
     if not signals:
         return (
             f"No signals found for '{kw}' in the last {brief.get('window_hours', DEFAULT_MAX_AGE_HOURS)}h. "
-            "Try a hot keyword such as Ethereum, Solana, OpenAI, Uniswap or Binance."
+            "Try a hot keyword such as Ethereum, Bitcoin, Solana, OpenAI or Binance."
         )
     lines = [
         f"SignalPing · {kw} — {len(signals)} signal(s) "

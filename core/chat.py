@@ -26,9 +26,37 @@ DEFAULT_SHOWN = 5
 MORE_SHOWN = 10
 
 HELP_TEXT = (
-    "Send a keyword like Ethereum, Solana, OpenAI, Uniswap or Binance to get a scored "
+    "Send a keyword like Ethereum, Bitcoin (BTC), Solana, OpenAI or Binance to get a scored "
     "signal brief (3-dimension Signal Quality Score + source links).\n"
+    "Natural-language questions work too, e.g. 'What are the risk signals for BTC this week?'.\n"
     "Follow-ups on the same brief: 'security' · 'official' · 'latest' · 'more'."
+)
+
+# Common tickers / synonyms mapped to canonical pool keywords.
+_KEYWORD_ALIASES: dict[str, str] = {
+    "btc": "bitcoin",
+    "bitcoin": "bitcoin",
+    "比特币": "bitcoin",
+    "eth": "ethereum",
+    "ethereum": "ethereum",
+    "以太坊": "ethereum",
+    "sol": "solana",
+    "solana": "solana",
+    "bnb": "binance",
+    "binance": "binance",
+    "币安": "binance",
+    "uni": "uniswap",
+    "uniswap": "uniswap",
+    "gpt": "openai",
+    "chatgpt": "openai",
+    "openai": "openai",
+}
+
+# Exact ping only: avoid treating words like "shipping" as reachability pings.
+_PING_RE = re.compile(r"^ping\s*[?!.。]*$")
+_QUESTION_MARKERS = (
+    "什么", "这周", "今天", "最近", "有哪些", "哪些", "怎么", "如何",
+    "为什么", "吗", "呢", "帮我", "请问", "风险信号",
 )
 
 _FILTER_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -46,7 +74,7 @@ _LEAD_NOISE = re.compile(
     r"查一下|查查|看看|关于|搜索)\s*"
 )
 _TRAIL_NOISE = re.compile(
-    r"\s*(?:signals?|news|updates?|brief|intel|report|最新消息|最新|消息|简报|[?？!！。.,，])+\s*$"
+    r"\s*(?:signals?|news|updates?|brief|intel|report|最新消息|最新|消息|简报|信号|[?？!！。.,，])+\s*$"
 )
 _FILLER = re.compile(
     r"(?<![a-z0-9])(?:only|just|ones?|filter|filters|please|items?)(?![a-z0-9])|只看|只要|仅看|仅|筛出|过滤"
@@ -101,11 +129,17 @@ def extract_keyword(text: str) -> str | None:
     for kw in _known_keywords():
         if _has_token(low, kw):
             return kw
+    for alias, canonical in _KEYWORD_ALIASES.items():
+        if _has_token(low, alias):
+            return canonical
     cleaned = _LEAD_NOISE.sub("", low)
     cleaned = _FILLER.sub(" ", cleaned)
     cleaned = _TRAIL_NOISE.sub("", cleaned)
     cleaned = " ".join(cleaned.split()).strip(_EDGE_PUNCT)
     if not cleaned or len(cleaned) > 64:
+        return None
+    # Reject leftover natural-language phrases instead of querying garbage.
+    if " " in cleaned or any(m in cleaned for m in _QUESTION_MARKERS):
         return None
     return cleaned
 
@@ -168,7 +202,7 @@ class ChatService:
         if not raw:
             return HELP_TEXT
         low = raw.lower()
-        if "ping" in low:
+        if _PING_RE.match(low.strip()):
             return "pong"
 
         filters = detect_filters(low)

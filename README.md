@@ -69,6 +69,7 @@ To ensure full transparency and compliance with Merry Shipmas rules (Dec 12–19
 | Day 4 (2026-12-15) | v0.4 | Public landing page `GET /` (top-8 scored signals, keyword chips, agent address, stats); `get_frontpage()`; `scripts/cleanup_pool.py` (prune stale >48h + backfill legacy `signal_type`, dry-run default); pool cleanup on VPS (419 → 11 fresh signals); README demo evidence (72 pytest tests) |
 | Day 4 (2026-12-16) | v0.4.1 | Public HTTPS entry via Cloudflare Tunnel (`https://signalping.yingxianghub.com/` → localhost:8002); direct `:8002` exposure closed at the firewall; demo links updated |
 | Day 5 (2026-12-17) | v0.5 | Operations hardening: `scripts/backup_db.py` (online SQLite backup, integrity-checked, keeps 7); VPS runs under systemd (`Restart=always`, auto-restart verified) with daily backup timer and log rotation; agent display name aligned to `SignalPing Agent`; 76 pytest tests |
+| Day 5 (2026-12-17) | v0.5.1 | Peer-review fix: chat understands natural-language questions via ticker/topic aliases (`BTC`→`bitcoin`, `ETH`→`ethereum`, `SOL`, `BNB`, `UNI`, `GPT`, Chinese names), returns keyword examples instead of pong/help when no keyword is found, and `ping`→`pong` is exact-match only; 80 pytest tests |
 
 ## Demo & Live Evidence
 
