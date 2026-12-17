@@ -19,7 +19,7 @@ agent1qvvjvp67jkvmrd84j93ygnqxvcmqllg5ull2rh62mcmf0w4uxf0t6r32cnt
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # fill in AGENT_SEED and ASI1_API_KEY
+cp .env.example .env   # fill in AGENT_SEED
 python agent.py                 # uAgent on ASI:One + background scheduler + FastAPI sidecar (:8002)
 uvicorn api:app --port 8080     # optional: run FastAPI standalone on another port
 ```
