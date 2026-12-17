@@ -46,7 +46,7 @@ load_dotenv()
 seed = os.environ["AGENT_SEED"]
 
 agent = Agent(
-    name="signalping",
+    name="SignalPing Agent",
     seed=seed,
     port=8001,
     mailbox=True,

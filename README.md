@@ -29,6 +29,8 @@ The FastAPI sidecar started by `agent.py` listens on `SIGNALPING_API_HOST`:`SIGN
 
 Tests: `pip install -r requirements-dev.txt && pytest`
 
+Backup: `python scripts/backup_db.py --keep 7` (writes `data/backups/signals-<UTC>.db`).
+
 Requires Python 3.10–3.13.
 
 ## Architecture
@@ -38,7 +40,7 @@ Requires Python 3.10–3.13.
 - **SQLite WAL** intelligence pool + APScheduler background collectors (20-min cycle, 5 hot keywords, on-demand cold-query fallback)
 - **3-dimension Signal Quality Score**: Source Quality (40%) · Independent Corroboration (35%) · Timeliness (25%)
 - **In-session follow-up filtering**: `security` · `official` · `latest` · `more`
-- **Pool maintenance**: `scripts/cleanup_pool.py` (dry-run by default; `--apply` prunes >48h rows and backfills legacy `signal_type`)
+- **Pool maintenance**: `scripts/cleanup_pool.py` (dry-run by default; `--apply` prunes >48h rows and backfills legacy `signal_type`); `scripts/backup_db.py` (online SQLite backup + keeps the 7 newest backups, verified with `PRAGMA integrity_check`)
 - Public no-login landing page (Day 4+)
 
 ## Prior Art & Code Reuse Disclosure
@@ -66,6 +68,7 @@ To ensure full transparency and compliance with Merry Shipmas rules (Dec 12–19
 | Day 3 (2026-12-15) | v0.3.1 | FastAPI sidecar started from `agent.py` (port 8002, `SIGNALPING_API_PORT` to override/disable) so `/health` `/stats` `/query` are served alongside the uAgent; sidecar regression test (63 pytest tests) |
 | Day 4 (2026-12-15) | v0.4 | Public landing page `GET /` (top-8 scored signals, keyword chips, agent address, stats); `get_frontpage()`; `scripts/cleanup_pool.py` (prune stale >48h + backfill legacy `signal_type`, dry-run default); pool cleanup on VPS (419 → 11 fresh signals); README demo evidence (72 pytest tests) |
 | Day 4 (2026-12-16) | v0.4.1 | Public HTTPS entry via Cloudflare Tunnel (`https://signalping.yingxianghub.com/` → localhost:8002); direct `:8002` exposure closed at the firewall; demo links updated |
+| Day 5 (2026-12-17) | v0.5 | Operations hardening: `scripts/backup_db.py` (online SQLite backup, integrity-checked, keeps 7); VPS runs under systemd (`Restart=always`, auto-restart verified) with daily backup timer and log rotation; agent display name aligned to `SignalPing Agent`; 76 pytest tests |
 
 ## Demo & Live Evidence
 
