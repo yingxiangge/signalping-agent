@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree as ET
 
+from core.urls import clean_url
+
 from .base import registered_domain, safe_get, utcnow_iso
 
 logger = logging.getLogger("signalping.collector.rss")
@@ -110,6 +112,7 @@ def _maybe_add(
         return
     if not title or not link:
         return
+    link = clean_url(link)
     items.append({
         "title": title,
         "url": link,

@@ -13,6 +13,7 @@ from typing import Any
 
 from core.db import get_db, init_db, query_signals
 from core.score import parse_dt, score_signal
+from core.urls import clean_url
 
 logger = logging.getLogger("signalping.query")
 
@@ -55,7 +56,7 @@ def _build_item(row: Any, *, now: datetime | None = None) -> dict:
         "id": d["id"],
         "keyword": d["keyword"],
         "title": d["title"],
-        "url": d["url"],
+        "url": clean_url(d["url"]),
         "domain": d["domain"],
         "source_tier": d["source_tier"],
         "published_at": d["published_at"],

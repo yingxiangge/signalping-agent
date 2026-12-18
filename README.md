@@ -72,6 +72,7 @@ To ensure full transparency and compliance with Merry Shipmas rules (Dec 12–19
 | Day 5 (2026-12-17) | v0.5 | Operations hardening: `scripts/backup_db.py` (online SQLite backup, integrity-checked, keeps 7); VPS runs under systemd (`Restart=always`, auto-restart verified) with daily backup timer and log rotation; agent display name aligned to `SignalPing Agent`; 76 pytest tests |
 | Day 5 (2026-12-17) | v0.5.1 | Peer-review fix: chat understands natural-language questions via ticker/topic aliases (`BTC`→`bitcoin`, `ETH`→`ethereum`, `SOL`, `BNB`, `UNI`, `GPT`, Chinese names), returns keyword examples instead of pong/help when no keyword is found, and `ping`→`pong` is exact-match only; 80 pytest tests |
 | Day 6 (2026-12-18) | v0.6 | ASI Interactive Cards: briefs attach a `custom` card (per-signal title, score, tier, type, published time, source link + `security`/`official`/`latest`/`more` buttons), help replies attach tappable keyword examples (`Ethereum`, `Bitcoin (BTC)`, `OpenAI`); card button selections (JSON or planner prose) map back to the existing follow-up parser; text brief kept as fallback if card building fails; verified end-to-end via Agentverse Mailbox; 93 pytest tests |
+| Day 6 (2026-12-18) | v0.6.1 | Link hygiene from @wendy's review: `core/urls.py` strips tracking params (`utm_*`, `fbclid`, …) from RSS links at ingest and from existing rows at read time, so chat brief / card / API URLs are short canonical links; 97 pytest tests |
 
 ## Demo & Live Evidence
 
