@@ -8,6 +8,7 @@ from uagents_core.contrib.protocols.chat import (
     ChatAcknowledgement,
     ChatMessage,
     EndSessionContent,
+    MetadataContent,
     TextContent,
     chat_protocol_spec,
 )
@@ -77,12 +78,15 @@ async def handle_message(ctx: Context, sender: str, msg: ChatMessage):
     text = "".join(i.text for i in msg.content if isinstance(i, TextContent))
     ctx.logger.info(f"received: {text!r} from {sender}")
     # Offload synchronous DB / on-demand collection work off the event loop.
-    reply = await asyncio.to_thread(chat_service.handle, sender, text)
-    await ctx.send(sender, ChatMessage(content=[
-        TextContent(type="text", text=reply),
-        EndSessionContent(type="end-session"),
-    ]))
-    ctx.logger.info(f"sent: {reply[:160]!r} to {sender}")
+    turn = await asyncio.to_thread(chat_service.handle_turn, sender, text)
+    content = [TextContent(type="text", text=turn.text)]
+    if turn.card:
+        # Card message: keep the session open so button clicks come back here.
+        content.append(MetadataContent(type="metadata", metadata=turn.card))
+    else:
+        content.append(EndSessionContent(type="end-session"))
+    await ctx.send(sender, ChatMessage(content=content))
+    ctx.logger.info(f"sent: {turn.text[:160]!r} card={bool(turn.card)} to {sender}")
 
 
 @protocol.on_message(ChatAcknowledgement)

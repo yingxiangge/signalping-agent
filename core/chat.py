@@ -14,6 +14,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from core import cards as card_builder
 from core import query as query_service
 from core.score import parse_dt
 from core.scheduler import HOT_KEYWORDS
@@ -145,6 +146,14 @@ def extract_keyword(text: str) -> str | None:
 
 
 @dataclass
+class TurnResult:
+    """Text reply plus optional ASI:One interactive card metadata."""
+
+    text: str
+    card: dict[str, str] | None = None
+
+
+@dataclass
 class SessionState:
     keyword: str
     all_signals: list[dict]
@@ -189,21 +198,43 @@ class ChatService:
             return None
         return state
 
-    def _render(self, state: SessionState, signals: list[dict]) -> str:
+    @staticmethod
+    def _safe_card(builder) -> dict[str, str] | None:
+        """Build card metadata; any failure degrades to a text-only reply."""
+        try:
+            return builder()
+        except Exception as e:  # noqa: BLE001 - cards must never break chat
+            logger.warning("interactive card build failed, sending text only: %s", e)
+            return None
+
+    def _render_turn(self, state: SessionState, signals: list[dict]) -> TurnResult:
+        shown = signals[: state.shown]
         brief = {
             "keyword": state.keyword,
             "window_hours": state.window_hours,
-            "signals": signals[: state.shown],
+            "signals": shown,
         }
-        return query_service.format_brief(brief)
+        text = query_service.format_brief(brief)
+        card = self._safe_card(
+            lambda: card_builder.build_brief_card(state.keyword, shown, state.window_hours)
+        )
+        return TurnResult(text=text, card=card)
 
     def handle(self, sender: str, text: str) -> str:
+        return self.handle_turn(sender, text).text
+
+    def handle_turn(self, sender: str, text: str) -> TurnResult:
         raw = (text or "").strip()
+        # Card buttons send a selection JSON when the user @mentions the agent
+        # directly; map it back to the plain command the parser understands.
+        selected = card_builder.selection_to_text(raw)
+        if selected is not None:
+            raw = selected
         if not raw:
-            return HELP_TEXT
+            return TurnResult(HELP_TEXT, self._safe_card(card_builder.build_help_card))
         low = raw.lower()
         if _PING_RE.match(low.strip()):
-            return "pong"
+            return TurnResult("pong")
 
         filters = detect_filters(low)
         keyword = extract_keyword(strip_filter_tokens(low, filters))
@@ -212,23 +243,24 @@ class ChatService:
         if session and filters and (keyword is None or keyword == session.keyword):
             return self._apply_followup(sender, session, filters)
         if keyword is None:
-            return HELP_TEXT
+            return TurnResult(HELP_TEXT, self._safe_card(card_builder.build_help_card))
         return self._new_query(sender, keyword, filters)
 
-    def _new_query(self, sender: str, keyword: str, filters: set[str]) -> str:
+    def _new_query(self, sender: str, keyword: str, filters: set[str]) -> TurnResult:
         brief = query_service.get_brief(keyword, limit=query_service.MAX_LIMIT)
         all_signals = brief.get("signals") or []
         shown = MORE_SHOWN if "more" in filters else DEFAULT_SHOWN
         active_filters = set(filters) - {"more"}
+        window_hours = brief.get("window_hours", query_service.DEFAULT_MAX_AGE_HOURS)
         if not all_signals:
             self._sessions.pop(sender, None)
-            return query_service.format_brief(brief)
+            return TurnResult(query_service.format_brief(brief))
 
         ordered = _order(all_signals, active_filters)
         state = SessionState(
             keyword=keyword,
             all_signals=all_signals,
-            window_hours=brief.get("window_hours", query_service.DEFAULT_MAX_AGE_HOURS),
+            window_hours=window_hours,
             filters=active_filters,
             shown=shown,
             updated_at=self._clock(),
@@ -236,22 +268,32 @@ class ChatService:
         if not ordered:
             # Pool has signals for the keyword but none match the requested filter.
             self._sessions[sender] = state
-            return self._empty_filter_reply(state, active_filters)
+            return TurnResult(
+                self._empty_filter_reply(state, active_filters),
+                self._safe_card(
+                    lambda: card_builder.build_brief_card(keyword, [], window_hours)
+                ),
+            )
         self._sessions[sender] = state
-        return self._render(state, ordered)
+        return self._render_turn(state, ordered)
 
-    def _apply_followup(self, sender: str, session: SessionState, filters: set[str]) -> str:
+    def _apply_followup(self, sender: str, session: SessionState, filters: set[str]) -> TurnResult:
         new_filters = set(filters) - {"more"}
         combined = session.filters | new_filters
         shown = MORE_SHOWN if "more" in filters else max(session.shown, DEFAULT_SHOWN)
         ordered = _order(session.all_signals, combined)
         if not ordered:
-            return self._empty_filter_reply(session, combined)
+            return TurnResult(
+                self._empty_filter_reply(session, combined),
+                self._safe_card(
+                    lambda: card_builder.build_brief_card(session.keyword, [], session.window_hours)
+                ),
+            )
         session.filters = combined
         session.shown = shown
         session.updated_at = self._clock()
         self._sessions[sender] = session
-        return self._render(session, ordered)
+        return self._render_turn(session, ordered)
 
     def _empty_filter_reply(self, state: SessionState, filters: set[str]) -> str:
         label = ", ".join(sorted(filters)) or "requested"

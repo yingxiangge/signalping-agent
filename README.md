@@ -40,6 +40,7 @@ Requires Python 3.10–3.13.
 - **SQLite WAL** intelligence pool + APScheduler background collectors (20-min cycle, 5 hot keywords, on-demand cold-query fallback)
 - **3-dimension Signal Quality Score**: Source Quality (40%) · Independent Corroboration (35%) · Timeliness (25%)
 - **In-session follow-up filtering**: `security` · `official` · `latest` · `more`
+- **ASI Interactive Cards** (v0.6): briefs render as signal cards with source links and follow-up buttons; help replies offer tappable keyword examples; text brief remains as fallback
 - **Pool maintenance**: `scripts/cleanup_pool.py` (dry-run by default; `--apply` prunes >48h rows and backfills legacy `signal_type`); `scripts/backup_db.py` (online SQLite backup + keeps the 7 newest backups, verified with `PRAGMA integrity_check`)
 - Public no-login landing page (Day 4+)
 
@@ -70,6 +71,7 @@ To ensure full transparency and compliance with Merry Shipmas rules (Dec 12–19
 | Day 4 (2026-12-16) | v0.4.1 | Public HTTPS entry via Cloudflare Tunnel (`https://signalping.yingxianghub.com/` → localhost:8002); direct `:8002` exposure closed at the firewall; demo links updated |
 | Day 5 (2026-12-17) | v0.5 | Operations hardening: `scripts/backup_db.py` (online SQLite backup, integrity-checked, keeps 7); VPS runs under systemd (`Restart=always`, auto-restart verified) with daily backup timer and log rotation; agent display name aligned to `SignalPing Agent`; 76 pytest tests |
 | Day 5 (2026-12-17) | v0.5.1 | Peer-review fix: chat understands natural-language questions via ticker/topic aliases (`BTC`→`bitcoin`, `ETH`→`ethereum`, `SOL`, `BNB`, `UNI`, `GPT`, Chinese names), returns keyword examples instead of pong/help when no keyword is found, and `ping`→`pong` is exact-match only; 80 pytest tests |
+| Day 6 (2026-12-18) | v0.6 | ASI Interactive Cards: briefs attach a `custom` card (per-signal title, score, tier, type, published time, source link + `security`/`official`/`latest`/`more` buttons), help replies attach tappable keyword examples (`Ethereum`, `Bitcoin (BTC)`, `OpenAI`); card button selections (JSON or planner prose) map back to the existing follow-up parser; text brief kept as fallback if card building fails; verified end-to-end via Agentverse Mailbox; 93 pytest tests |
 
 ## Demo & Live Evidence
 
@@ -92,3 +94,11 @@ SignalPing · ethereum — 4 signal(s) (last 48h)
    thehackernews.com · tier 2 · 39h ago · security · 1 source
 ...
 ```
+
+### Interactive Cards (v0.6, verified 2026-12-18 via Agentverse Mailbox)
+
+- `Ethereum` → text brief + `MetadataContent` card (`card_protocol_version=1`, `requires_card_interaction=true`, `card_kind=custom`, ~3.9 KB payload): each item shows title, `Score 66.1`, `tier 2`, signal type, domain + UTC published time and an `Open source` redirect button; footer buttons `security` / `official` / `latest` / `more`.
+- Tapping `security` (selection `{"action":"followup","filter":"security"}`) → filtered brief (`1 signal(s)`) with a matching re-rendered card.
+- No-keyword question → help text + card with tappable `Ethereum` / `Bitcoin (BTC)` / `OpenAI` buttons; tapping `Bitcoin (BTC)` returns the bitcoin brief + card.
+- `ping` → `pong` (text only, no card).
+- If card construction raises, the chat still replies with the plain text brief (covered by tests).
